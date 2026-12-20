@@ -1,5 +1,5 @@
 // Garde l'appli disponible sans connexion. Change VERSION à chaque mise à jour des fichiers.
-const VERSION = "v5";
+const VERSION = "v6";
 const FICHIERS = ["./", "index.html", "style.css", "app.js", "fb.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maison.jpg"];
 
 self.addEventListener("install", (e) => {
