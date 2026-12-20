@@ -55,7 +55,7 @@ export const api = {
     try {
       const inv = await getDoc(doc(db, "invitations", c));
       if (!inv.exists() || inv.data().used !== false) {
-        throw { custom: "Ce code n'existe pas ou a déjà servi." };
+        throw { custom: "Ce code n'existe pas ou a déjà servi. [cherché: " + c + " | trouvé: " + inv.exists() + " | cache: " + inv.metadata.fromCache + " | used: " + (inv.exists() ? typeof inv.data().used + "=" + inv.data().used : "-") + "]" };
       }
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const uid = cred.user.uid;
