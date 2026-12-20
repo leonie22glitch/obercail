@@ -17,8 +17,8 @@ function showPorte() {
   el.className = "porte";
   el.innerHTML = `<div class="maison"><img src="maison.jpg" alt=""><div class="interieur"></div><div class="battant"></div></div><div class="nom hand">Obercail</div>`;
   document.body.appendChild(el);
-  setTimeout(() => el.classList.add("fin"), reduit ? 600 : 3300);
-  setTimeout(() => el.remove(), reduit ? 1300 : 4000);
+  setTimeout(() => el.classList.add("fin"), 3300);
+  setTimeout(() => el.remove(), 4000);
 }
 
 /* ---------- Écrans ---------- */
