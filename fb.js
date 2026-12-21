@@ -33,6 +33,8 @@ export const normalizeCode = (c) => {
   return s.match(/.{1,4}/g)?.join("-") || "";
 };
 
+const clean = (o) => JSON.parse(JSON.stringify(o)); // Firestore refuse les valeurs « undefined »
+
 const friendly = (e) => {
   const c = e?.code || "";
   if (c.includes("email-already-in-use")) return "Ce courriel a déjà un compte. Utilise « Me connecter ».";
@@ -117,6 +119,19 @@ export const api = {
     });
   },
   async updateTask(fid, id, patch) { await updateDoc(doc(db, "families", fid, "tasks", id), patch); },
+  // Blocs de l'agenda : on écoute toute la collection de la famille (quelques centaines de blocs au plus).
+  watchBlocs(fid, cb) {
+    return onSnapshot(collection(db, "families", fid, "blocs"), (snap) => {
+      cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+  },
+  async addBloc(fid, uid, data) {
+    const ref = await addDoc(collection(db, "families", fid, "blocs"), { ...clean(data), owner: uid, createdAt: serverTimestamp() });
+    return ref.id;
+  },
+  async updateBloc(fid, id, patch) { await updateDoc(doc(db, "families", fid, "blocs", id), clean(patch)); },
+  async removeBloc(fid, id) { await deleteDoc(doc(db, "families", fid, "blocs", id)); },
+  async updateProfile(uid, patch) { await updateDoc(doc(db, "users", uid), clean(patch)); },
   async setDone(fid, id, done) { await updateDoc(doc(db, "families", fid, "tasks", id), { done }); },
   async removeTask(fid, id) { await deleteDoc(doc(db, "families", fid, "tasks", id)); }
 };
