@@ -51,11 +51,19 @@ export const api = {
   onAuth(cb) { return onAuthStateChanged(auth, cb); },
 
   async signUpWithCode({ code, prenom, email, password }) {
-    const c = normalizeCode(code);
+    let c = normalizeCode(code);
     try {
-      const inv = await getDoc(doc(db, "invitations", c));
+      let inv = await getDoc(doc(db, "invitations", c));
+      if (!inv.exists()) {
+        const raw = String(code || "").trim();
+        for (const v of [raw, raw.toLowerCase()]) {
+          if (!v) continue;
+          const t = await getDoc(doc(db, "invitations", v));
+          if (t.exists()) { c = v; inv = t; break; }
+        }
+      }
       if (!inv.exists() || inv.data().used !== false) {
-        throw { custom: "Ce code n'existe pas ou a déjà servi. [cherché: " + c + " | trouvé: " + inv.exists() + " | cache: " + inv.metadata.fromCache + " | used: " + (inv.exists() ? typeof inv.data().used + "=" + inv.data().used : "-") + "]" };
+        throw { custom: "Ce code n'existe pas ou a déjà servi." };
       }
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const uid = cred.user.uid;
@@ -102,11 +110,13 @@ export const api = {
       cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
   },
-  async addTask(fid, uid, title, date) {
+  async addTask(fid, uid, d) {
     await addDoc(collection(db, "families", fid, "tasks"), {
-      title, date, done: false, owner: uid, createdAt: serverTimestamp()
+      title: d.title, date: d.date, kind: d.kind || "autre", start: d.start ?? null, dur: d.dur || 30,
+      done: false, owner: uid, createdAt: serverTimestamp()
     });
   },
+  async updateTask(fid, id, patch) { await updateDoc(doc(db, "families", fid, "tasks", id), patch); },
   async setDone(fid, id, done) { await updateDoc(doc(db, "families", fid, "tasks", id), { done }); },
   async removeTask(fid, id) { await deleteDoc(doc(db, "families", fid, "tasks", id)); }
 };
