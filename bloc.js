@@ -1,5 +1,6 @@
 // Le bloc complet : titre, heure, durée, transport, plusieurs jours, note, à cocher, catégorie, mois, répétition, rappel, fois par semaine.
 import { ctx, esc, icone, interrupteur, toast, openFeuille } from "./ctx.js";
+import { ajouterPhoto, photosDe, retirerPhoto, deplacer, toutesDe } from "./photos.js";
 import { CATS, BANDES, TRANSPORT_CATS, catOf, suggestCat, iso, parseISO, addDays, daysBetween, fmtH, hmIn, hmOut, cap, JOURS, MOIS, MOIS_C, dow0 } from "./data.js";
 
 let F = null, cle = null;
@@ -24,7 +25,8 @@ function initF() {
     rep: base.rep || "non", days: base.days && base.days.length ? [...base.days] : [dow0(base.date || state.date)],
     rappel: !!base.rappel, ta: base.ta || 0, tr: base.tr || 0, freq: base.freq || 0, who: base.who || "any",
     aplacer: !!base.aplacer && !base.date, epicerie: !!base.epicerie, doneDates: base.doneDates, itemsDone: base.itemsDone, done: !!base.done,
-    skips: base.skips, fromTemplate: base.fromTemplate
+    skips: base.skips, fromTemplate: base.fromTemplate,
+    photoKey: typeof e === "string" ? e : "nv" + Date.now()
   };
 }
 export function renderBloc($app) {
@@ -71,7 +73,14 @@ export function renderBloc($app) {
       <section class="sec">
         <label class="lb" for="note">NOTE</label>
         <textarea id="note" class="nt" placeholder="Écris tout ce que tu veux, en grand.">${esc(F.note)}</textarea>
-        <p class="rs pt">Les photos ne sont pas disponibles pour l'instant : les stocker n'est pas gratuit.</p>
+        <div class="lb">PHOTOS</div>
+        <div class="phs" id="phs"></div>
+        <label class="chip pick ph-add"><input type="file" id="phin" accept="image/*" multiple hidden>+ Ajouter une photo</label>
+        <p class="rs pt">Les photos restent sur cet appareil : elles ne sont pas envoyées sur internet, donc personne d'autre ne les voit.</p>
+      </section>
+      <section class="sec">
+        ${interrupteur("epi", F.epicerie, "Mettre sur la liste d'épicerie", "Apparaît dans « Ajouts » de la liste d'épicerie.")}
+        ${cat === "courses" ? `<button type="button" class="chip large" id="ouvepi">Ouvrir la liste d'épicerie <span>›</span></button>` : ""}
       </section>
       <section class="sec">
         <div class="entre"><div class="lb">À COCHER</div><span class="rs">${nDone} sur ${F.items.length}</span></div>
@@ -132,6 +141,21 @@ export function renderBloc($app) {
   q("#multi").onclick = () => { F.multi = !F.multi; if (F.multi) { if (!F.date) F.date = ctx.state.date; F.rep = "non"; F.start = F.start; } redessiner(); };
   const d1 = q("#d1"); if (d1) { d1.onchange = (e) => { F.date = e.target.value; if (F.date2 < F.date) F.date2 = F.date; redessiner(); }; q("#d2").onchange = (e) => { F.date2 = e.target.value < F.date ? F.date : e.target.value; redessiner(); }; q("#t2").onchange = (e) => { F.t2 = hmIn(e.target.value); }; }
   q("#note").oninput = (e) => { F.note = e.target.value; };
+  q("#epi").onclick = () => { F.epicerie = !F.epicerie; redessiner(); };
+  const oe = q("#ouvepi"); if (oe) oe.onclick = () => { ctx.state.view = "epicerie"; ctx.render(); };
+  const montrerPhotos = async () => {
+    const box = q("#phs"); if (!box) return;
+    try {
+      const L = await photosDe(F.photoKey); if (!q("#phs")) return;
+      box.innerHTML = L.map((p) => `<div class="ph"><img alt="Photo du bloc" src="${URL.createObjectURL(p.blob)}"><button type="button" data-ph="${p.id}" aria-label="Retirer la photo">✕</button></div>`).join("");
+      box.querySelectorAll("[data-ph]").forEach((b) => b.onclick = async () => { await retirerPhoto(Number(b.dataset.ph)); montrerPhotos(); });
+    } catch (e) { box.innerHTML = `<p class="rs">Les photos ne sont pas disponibles dans ce navigateur.</p>`; }
+  };
+  montrerPhotos();
+  q("#phin").onchange = async (e) => {
+    for (const f of e.target.files) { try { await ajouterPhoto(F.photoKey, f); } catch (er) { toast("Cette photo n'a pas pu être ajoutée."); } }
+    e.target.value = ""; montrerPhotos();
+  };
   $app.querySelectorAll("[data-it]").forEach((c) => c.onchange = () => { const x = F.items.find((i) => String(i.id) === c.dataset.it); x.done = c.checked; redessiner(); });
   $app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { F.items = F.items.filter((i) => String(i.id) !== b.dataset.rm); redessiner(); });
   const ajouter = () => { const v = q("#nouv").value.trim(); if (!v) return; F.items.push({ id: Date.now() + F.items.length, label: v, done: false }); redessiner(); setTimeout(() => $app.querySelector("#nouv")?.focus(), 0); };
@@ -157,7 +181,7 @@ export function renderBloc($app) {
     };
     const fid = ctx.state.profile.familyId;
     try {
-      if (F.id) await ctx.api.updateBloc(fid, F.id, data); else await ctx.api.addBloc(fid, ctx.state.user.uid, data);
+      if (F.id) await ctx.api.updateBloc(fid, F.id, data); else { const nid = await ctx.api.addBloc(fid, ctx.state.user.uid, data); try { await deplacer(F.photoKey, nid); } catch (e) {} }
     } catch (e) { toast("Impossible d'enregistrer pour le moment."); return; }
     if (date) ctx.state.date = F.multi || F.rep !== "non" ? ctx.state.date : date;
     toast("Bloc enregistré.");
@@ -168,7 +192,7 @@ export function renderBloc($app) {
     openFeuille(`<h2 class="hand">Supprimer ce bloc ?</h2><p class="rs">« ${esc(F.title)} » sera retiré de l'agenda${F.rep !== "non" ? ", y compris toutes ses répétitions" : ""}.</p>
       <div class="deux-b"><button class="bt" id="non">Garder</button><button class="bt danger" id="oui">Supprimer</button></div>`, (f) => {
       f.querySelector("#non").onclick = () => f.remove();
-      f.querySelector("#oui").onclick = async () => { f.remove(); await ctx.api.removeBloc(ctx.state.profile.familyId, F.id); toast("Bloc supprimé."); sortir(); };
+      f.querySelector("#oui").onclick = async () => { f.remove(); await ctx.api.removeBloc(ctx.state.profile.familyId, F.id); try { await toutesDe(F.id); } catch (e) {} toast("Bloc supprimé."); sortir(); };
     });
   };
 }
