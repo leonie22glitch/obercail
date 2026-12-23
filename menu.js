@@ -15,7 +15,7 @@ export function config() {
   if (!bpp) { const b = bornesCache(adultes); bpp = Math.round((b[0] * 1.25) / 10) * 10; }
   const q = (state.profile && state.profile.q) || {};
   const sans = String(q.sans || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-  return { adultes, bpp, graine: 0, cuisine: q.cuisine, sansProt: q.sansProt || [], sans };
+  return { adultes, bpp, graine: 0, cuisine: q.cuisine, soupers: q.soupers, lunchs: q.lunchs, sansProt: q.sansProt || [], sans };
 }
 let _b = {};
 function bornesCache(a) { return (_b[a] = _b[a] || bornes(a)); }
@@ -35,7 +35,7 @@ const prixTxt = (r, ech) => `${r.estime ? "≈ " : ""}${frais(r.cout * ech)} $`;
 
 /* Ce que le repas a en commun avec d'autres repas de la semaine (étiquette « gaspillage »). */
 function etiquette(plan, j, s) {
-  const c = plan.cases[j][s]; if (!c) return "";
+  const c = plan.cases[j][s]; if (!c || c.libre) return "";
   if (c.restes !== undefined) return "Utilise les restes du souper d'hier";
   const r = PAR_ID[c.id]; const mien = new Set(r.ings.filter((i) => !i.o && i.b && i.y === "frais").map((i) => i.b));
   const autres = new Set();
@@ -58,17 +58,21 @@ export function renderMenu($app) {
   const slots = SLOTS.map(([s, nom]) => {
     const c = jour[s]; if (!c) return "";
     const fixe = !!(choix[d + "-" + s] && choix[d + "-" + s].fixe);
+    if (c.libre) return `<div class="slot"><p class="lb">${nom.toUpperCase()}</p>
+        <div class="sl-l"><span class="sl-n">Soir sans cuisiner</span><span class="sl-c">0 $</span></div>
+        <span class="tag">Restes, commande ou souper simple</span>
+        <div class="deux-b"><button class="bt" data-chg="${s}">Choisir un souper</button></div></div>`;
     if (c.restes !== undefined) {
       const o = c.restes ? PAR_ID[c.restes] : null;
       return `<div class="slot"><p class="lb">${nom.toUpperCase()}</p>
         <div class="sl-l"><span class="sl-n">Restes${o ? " : " + esc(o.nom) : ""}</span><span class="sl-c">0 $</span></div>
-        <span class="tag">Utilise les restes</span>
+        <span class="tag">Utilise les restes${c.lunch ? " · lunch à emporter" : ""}</span>
         <div class="deux-b"><button class="bt" data-chg="${s}">Changer ce repas</button></div></div>`;
     }
     const r = PAR_ID[c.id], ech = echelle(r, plan.adultes), et = etiquette(plan, d, s);
     return `<div class="slot"><p class="lb">${nom.toUpperCase()}</p>
       <div class="sl-l"><span class="sl-n">${esc(r.nom)}</span><span class="sl-c">${prixTxt(r, ech)}</span></div>
-      ${et ? `<span class="tag">${esc(et)}</span>` : ""}
+      ${et || c.lunch ? `<span class="tag">${esc(et)}${c.lunch ? (et ? " · " : "") + "lunch à emporter" : ""}</span>` : ""}
       <div class="deux-b"><button class="bt ${fixe ? "pin" : ""}" data-fix="${s}" aria-pressed="${fixe}">${fixe ? "Fixé à cette place" : "Fixer ce repas"}</button><button class="bt" data-chg="${s}">Changer ce repas</button></div>
       ${r.steps.length ? `<button class="lien" data-rec="${r.id}">Voir la recette${s === "sou" && d === dow0(iso()) && wk === semaineCourante() ? " et commencer" : ""}</button>` : ""}</div>`;
   }).join("");

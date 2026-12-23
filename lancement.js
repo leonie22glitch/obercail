@@ -59,12 +59,14 @@ export async function appliquerMaison() {
   const M = maison(), Q2 = qqf(), L = ajuster(TACHES.filter((t) => M.taches[t.k]), M.heures || 6);
   for (const t of TACHES) {
     const x = L.find((y) => y.k === t.k);
-    if (!x || x.f < 1) { await blocCle("tache-" + t.k, null); continue; }
-    await blocCle("tache-" + t.k, { title: t.t.replace(/ \(.*\)/, ""), cat: "maison", dur: x.d, freq: Math.round(x.f), rep: "non", date: iso(), start: null, _assign: Q2[t.k] || "any" });
+    if (!x || !(x.f > 0)) { await blocCle("tache-" + t.k, null); continue; }
+    // moins d'une fois par semaine (ex. 0,5 = aux 2 semaines) : un seul bloc, proposé quand la dernière fois est assez loin
+    const cad = x.f < 1 ? Math.round(1 / x.f) : 0;
+    await blocCle("tache-" + t.k, { title: t.t.replace(/ \(.*\)/, ""), cat: "maison", dur: x.d, freq: cad ? 1 : Math.round(x.f), cad, rep: "non", date: iso(), start: null, _assign: Q2[t.k] || "any" });
   }
   for (const [k, nom] of LAVAGES) {
     const n = (M.lavage || {})[k] || 0;
-    await blocCle("lav-" + k, n && aideOn("lavage") ? { title: `Brassée : ${nom.toLowerCase()}`, cat: "maison", dur: 25, freq: n, rep: "non", date: iso(), start: null, items: [{ id: 1, label: "Mettre dans la laveuse (5 min)", done: false }, { id: 2, label: "Mettre dans la sécheuse (5 min)", done: false }, { id: 3, label: "Ranger les vêtements (15 min)", done: false }], _assign: Q2.lavage || "any" } : null);
+    await blocCle("lav-" + k, n && aideOn("lavage") ? { title: `Brassée : ${nom.toLowerCase()}`, cat: "maison", dur: 25, freq: n, cad: 0, rep: "non", date: iso(), start: null, items: [], serie: [{ t: "Laveuse", d: 5, off: 0 }, { t: "Sécheuse", d: 5, off: 60 }, { t: "Ranger", d: 15, off: 120 }], serieNom: nom.toLowerCase(), _assign: Q2.lavage || "any" } : null);
   }
 }
 
@@ -164,12 +166,20 @@ const SEC = {
       <div class="gros-n"><span id="tv">${q.cuisine ?? 5}</span> h</div>
       <input type="range" id="tr" min="1" max="12" step="1" value="${q.cuisine ?? 5}" aria-label="Heures de cuisine par semaine">
       <p class="rs">Le menu garde le total de cuisine sous ce nombre d'heures (les soupers trop longs sont remplacés). La mijoteuse compte pour environ 25 minutes de travail.</p>
+      <div class="lb">COMBIEN DE SOUPERS CUISINES-TU PAR SEMAINE ?</div>
+      <div class="rang">${chipsH([3, 4, 5, 6, 7].map((n) => [n, String(n)]), (v) => (q.soupers || 7) === v, "data-ns")}</div>
+      <p class="rs">Les autres soirs sont « libres » : restes, commande ou souper simple, sans recette ni coût. Tu peux toujours en choisir un toi-même dans le menu.</p>
+      <div class="lb">LUNCHS À EMPORTER (JOURS PAR SEMAINE)</div>
+      <div class="rang">${chipsH([0, 1, 2, 3, 4, 5].map((n) => [n, String(n)]), (v) => (q.lunchs || 0) === v, "data-nl")}</div>
+      <p class="rs">Le dîner de ces jours-là (lundi en premier) est marqué « lunch à emporter ». Les restes du souper se transportent bien.</p>
       <div class="lb">CE QUE TU NE MANGES PAS OU N'AIMES PAS</div>
       <div class="rang">${["Bœuf", "Porc", "Poulet", "Poisson", "Fruits de mer", "Dinde", "Veau", "Canard"].map((p) => `<button class="chip ${(q.sansProt || []).includes(p) ? "on" : ""}" data-sp="${p}">${p}</button>`).join("")}</div>
       <input type="text" id="sans" maxlength="120" placeholder="Autres aliments à éviter, séparés par des virgules" value="${esc(q.sans || "")}" aria-label="Autres aliments à éviter">
       <p class="rs">Les recettes avec ces aliments ne sont pas proposées. Ce que tu choisis toi-même dans le menu reste.</p>`;
     const r = c.querySelector("#br"); r.oninput = () => { c.querySelector("#bv").textContent = r.value; };
     r.onchange = async () => { await ecrireRepas("config", { ...((ctx.state.repas || {}).config || {}), adultes: cfg.adultes, bpp: Number(r.value) }); };
+    c.querySelectorAll("[data-ns]").forEach((b) => b.onclick = async () => { await saveQ({ soupers: Number(b.dataset.ns) }); redessin(); });
+    c.querySelectorAll("[data-nl]").forEach((b) => b.onclick = async () => { await saveQ({ lunchs: Number(b.dataset.nl) }); redessin(); });
     c.querySelectorAll("[data-sp]").forEach((b) => b.onclick = async () => { const p = b.dataset.sp, A = Q().sansProt || []; await saveQ({ sansProt: A.includes(p) ? A.filter((x) => x !== p) : A.concat([p]) }); redessin(); });
     c.querySelector("#sans").onchange = (e) => saveQ({ sans: e.target.value.trim() });
     const t = c.querySelector("#tr"); t.oninput = () => { c.querySelector("#tv").textContent = t.value; }; t.onchange = () => saveQ({ cuisine: Number(t.value) });
@@ -184,7 +194,7 @@ const SEC = {
       <input type="range" id="hr" min="1" max="15" step="1" value="${M.heures || 6}" aria-label="Heures de ménage par semaine">
       <p class="rs" id="hres"></p>` : "") +
       (aideOn("lavage") ? `<div class="lb">LAVAGE : COMBIEN DE BRASSÉES PAR SEMAINE ?</div>${LAVAGES.map(([k, l]) => `<div class="ligne-n"><span>${l}</span><span class="pas-n"><button data-m="${k}" aria-label="Moins">–</button><b>${(M.lavage || {})[k] || 0}</b><button data-p="${k}" aria-label="Plus">+</button></span></div>`).join("")}
-      <p class="rs">Chaque brassée est un bloc avec 3 petites tâches : laveuse (5 min), sécheuse (5 min) et ranger (15 min).</p>` : "");
+      <p class="rs">Chaque brassée devient 3 blocs dans l'agenda : laveuse (5 min), sécheuse (1 h plus tard, 5 min) et ranger (1 h après, 15 min). Tu peux les déplacer.</p>` : "");
     const maj = (patch) => sauver("maison", { ...M, ...patch });
     const res = () => { const e = c.querySelector("#hres"); if (e) { const m = minutesMaison(); e.textContent = `Avec tes choix, ça fait environ ${(m / 60).toFixed(1).replace(".", ",")} h par semaine. Si c'est trop, l'appli raccourcit d'abord les tâches, puis les fait moins souvent.`; } };
     c.querySelectorAll("[data-t]").forEach((b) => b.onchange = async () => { await maj({ taches: { ...M.taches, [b.dataset.t]: b.checked } }); redessin(); });

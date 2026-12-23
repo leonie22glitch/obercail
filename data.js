@@ -93,6 +93,8 @@ export function proposals(blocs, today, ref = today, ok = () => true) {
     const accepted = blocs.filter((x) => x.fromTemplate === m.id && x.date >= ws && x.date <= addDays(ws, 6)).length;
     let need = m.freq - accepted;
     if (need <= 0) return;
+    // moins d'une fois par semaine : pas de proposition si une occurrence est déjà arrivée dans les « cad » dernières semaines
+    if (m.cad > 1 && blocs.some((x) => x.fromTemplate === m.id && x.date >= addDays(ws, -7 * (m.cad - 1)))) return;
     const dur = m.dur || 30, skips = m.skips || [];
     const ocal = []; // jours déjà utilisés par une acceptation de la semaine
     blocs.filter((x) => x.fromTemplate === m.id && x.date >= ws && x.date <= addDays(ws, 6)).forEach((x) => ocal.push(x.date));
@@ -111,7 +113,7 @@ export function proposals(blocs, today, ref = today, ok = () => true) {
 }
 export function weekGoals(blocs, today, ok = () => true) {
   const ws = weekStart(today), we = addDays(ws, 6);
-  return blocs.filter((b) => b.freq > 0 && !b.fromTemplate && ok(b)).map((m) => {
+  return blocs.filter((b) => b.freq > 0 && !b.fromTemplate && ok(b) && !(b.cad > 1 && !blocs.some((x) => x.fromTemplate === b.id && x.date >= ws && x.date <= we))).map((m) => {
     const done = blocs.filter((x) => x.fromTemplate === m.id && x.date >= ws && x.date <= we && isDoneOn(x, x.date)).length;
     return { titre: m.title, done, goal: m.freq };
   });

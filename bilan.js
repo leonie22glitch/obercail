@@ -28,7 +28,7 @@ export function renderTemps($app) {
     <div class="onglets-e"><button class="chip petit ${state.tpPer === "sem" ? "pick" : ""}" data-r="sem">Cette semaine</button><button class="chip petit ${state.tpPer === "mois" ? "pick" : ""}" data-r="mois">Ce mois-ci</button></div>
     <div class="gros-n">${heures(T.total)}</div><p class="rs c">${T.n} chose${T.n > 1 ? "s" : ""} faite${T.n > 1 ? "s" : ""} (seulement les blocs cochés)</p>
     ${Object.entries(T.par).sort((a, b) => b[1] - a[1]).map(([c, m]) => `<div class="tp"><span>${esc(catOf(c).nom)}</span><div class="barre-p"><div style="width:${Math.round(100 * m / max)}%;background:${catOf(c).color}"></div></div><b>${heures(m)}</b></div>`).join("") || `<p class="note-pet">Rien de coché pour l'instant. Quand tu coches un bloc fait, le temps s'ajoute ici.</p>`}
-    <p class="note-pet">Le temps compté est la durée prévue du bloc. Pour les blocs cochés avant cette version, c'est la personne qui a créé le bloc.</p><div style="height:84px"></div></div>`;
+    <p class="note-pet">Le temps compté est la durée prévue du bloc, et pour un souper, le temps de la recette (la mijoteuse compte pour 25 minutes de travail). Pour les blocs cochés avant cette version, c'est la personne qui a créé le bloc.</p><div style="height:84px"></div></div>`;
   $app.querySelector("#ret").onclick = () => { state.view = "home"; ctx.render(); };
   $app.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { state.tpPers = b.dataset.p; ctx.render(); });
   $app.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => { state.tpPer = b.dataset.r; ctx.render(); });

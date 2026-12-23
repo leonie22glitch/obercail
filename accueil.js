@@ -32,11 +32,17 @@ export async function basculerItem(b, date, id) {
 export function ouvrirBloc(id, brouillon) { ctx.state.edit = brouillon || id; ctx.state.view = "bloc"; ctx.state.scrollTop = null; ctx.render(); }
 
 async function accepter(p) {
-  const { api, state } = ctx;
-  await api.addBloc(state.profile.familyId, state.user.uid, {
-    title: p.model.title, cat: p.model.cat, date: p.date, start: p.start, dur: p.dur, ta: p.model.ta || 0, tr: p.model.tr || 0,
-    inMonth: !!p.model.inMonth, rep: "non", who: "moi", fromTemplate: p.model.id, rappel: !!p.model.rappel, items: (p.model.items || []).map((x) => ({ ...x, done: false })), note: p.model.note || ""
-  });
+  const { api, state } = ctx, fid = state.profile.familyId;
+  const base = { cat: p.model.cat, date: p.date, ta: p.model.ta || 0, tr: p.model.tr || 0, inMonth: !!p.model.inMonth, rep: "non", who: "moi", rappel: !!p.model.rappel, note: p.model.note || "" };
+  if (p.model.serie) { // une brassée = 3 blocs ; c'est le dernier (ranger) qui compte pour l'objectif de la semaine
+    const L = p.model.serie;
+    for (let i = 0; i < L.length; i++) {
+      const s = L[i], dernier = i === L.length - 1;
+      await api.addBloc(fid, state.user.uid, { ...base, title: `${s.t} : ${p.model.serieNom || ""}`.replace(/ : $/, ""), start: Math.min(1380 - s.d, p.start + s.off), dur: s.d, items: [], fromTemplate: dernier ? p.model.id : null, serieDe: p.model.id });
+    }
+  } else {
+    await api.addBloc(fid, state.user.uid, { ...base, title: p.model.title, start: p.start, dur: p.dur, items: (p.model.items || []).map((x) => ({ ...x, done: false })), fromTemplate: p.model.id });
+  }
   toast(`${p.model.title} : ${quandTxt(p.date, p.start)}.`);
 }
 async function plusTard(p) {

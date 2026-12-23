@@ -1,7 +1,8 @@
 // Le mode recette : une étape à la fois (texte copié tel quel), quantités en petit dessous, minuteurs à l'heure de l'horloge.
 import { ctx, esc } from "./ctx.js";
-import { PAR_ID } from "./plan.js";
-import { enfants, ageMois } from "./vie.js";
+import { PAR_ID, actif } from "./plan.js";
+import { enfants, ageMois, blocCle, moi } from "./vie.js";
+import { iso } from "./data.js";
 // Le nom de l'enfant du foyer (le plus jeune de moins de 2 ans) remplace le nom écrit dans les notes de la recette.
 const petitNom = () => { const L = enfants().filter((e) => ageMois(e.naiss) < 24).sort((a, b) => String(b.naiss).localeCompare(String(a.naiss))); return L[0] ? L[0].prenom : "bébé"; };
 const perso = (t) => String(t).replace(/Léa/g, petitNom());
@@ -90,7 +91,11 @@ export function renderRecette($app) {
     const pr = q("#pr"), su = q("#su"), fin = q("#fin");
     if (pr) pr.onclick = () => { S.step--; sauver(); dessin(); };
     if (su) su.onclick = () => { S.step++; sauver(); dessin(); };
-    if (fin) fin.onclick = () => { S.step = 0; sauver(); quitterRecette(); sortir(); };
+    if (fin) fin.onclick = async () => {
+      // le temps de cuisine compte dans « Le temps passé » : la durée de la recette (la mijoteuse compte pour 25 min de travail)
+      try { const n = new Date(), d = actif(r); await blocCle("cuis-" + iso() + "-" + r.id, { title: "Cuisiné : " + r.nom, cat: "repas", date: iso(), start: Math.max(0, n.getHours() * 60 + n.getMinutes() - d), dur: d, rep: "non", done: true, doneBy: moi() }); } catch (e) { /* le reste continue */ }
+      S.step = 0; sauver(); quitterRecette(); sortir();
+    };
     $app.querySelectorAll("[data-lt]").forEach((b) => b.onclick = () => {
       const v = +b.dataset.lt;
       S.timers = S.timers.concat([{ id: `${r.id}:${S.step}:${v}`, label: `Étape ${S.step} (${libelle(v)})`, end: Date.now() + v * 60000 }]); sauver(); dessin();
