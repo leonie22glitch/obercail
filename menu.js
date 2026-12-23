@@ -13,7 +13,9 @@ export function config() {
   const adultes = c.adultes || Math.max(1, (state.family?.members || []).length || 1);
   let bpp = c.bpp;
   if (!bpp) { const b = bornesCache(adultes); bpp = Math.round((b[0] * 1.25) / 10) * 10; }
-  return { adultes, bpp, graine: 0 };
+  const q = (state.profile && state.profile.q) || {};
+  const sans = String(q.sans || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+  return { adultes, bpp, graine: 0, cuisine: q.cuisine, sansProt: q.sansProt || [], sans };
 }
 let _b = {};
 function bornesCache(a) { return (_b[a] = _b[a] || bornes(a)); }

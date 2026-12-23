@@ -8,6 +8,18 @@ const DEJEUNERS = RECETTES.filter((r) => r.cat === "dejeuner" && (r.min || 0) <=
 const TOUT_COL = RECETTES.filter((r) => r.cat === "collation");
 const COLLATIONS = TOUT_COL.filter((r) => ["Simple", "Crudités et trempette", "Prêt à manger"].includes(r.typ));
 const SOUPES_SALADES = TOUT_COL.filter((r) => ["Soupe", "Salade de pâtes", "Salade de légumes"].includes(r.typ) && r.nom !== "Salade de concombres");
+const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Temps actif (en min) : « min » compte aussi la mijoteuse ; au-delà de 150 min on compte 25 min de travail. Sans durée : 30 min (10 pour une collation).
+export const actif = (r) => (r.min == null ? (r.cat === "collation" ? 10 : 30) : r.min >= 150 ? 25 : r.min);
+// Goûts : on retire les recettes avec une protéine ou un aliment que la personne évite.
+const evite = (r, cfg) => {
+  const P = (cfg.sansProt || []).map(norm), A = (cfg.sans || []).map(norm).filter(Boolean);
+  if (P.length && r.prot && P.some((p) => norm(r.prot).includes(p))) return true;
+  if (!A.length) return false;
+  const T = norm(r.nom) + " " + r.ings.filter((i) => !i.o).map((i) => norm(i.d || i.b)).join(" ");
+  return A.some((a) => T.includes(a));
+};
+const permis = (P, cfg) => { const L = P.filter((r) => !evite(r, cfg)); return L.length >= 5 ? L : P; };
 export const SLOTS = [["dej", "Déjeuner"], ["din", "Dîner"], ["sou", "Souper"], ["col", "Collation"]];
 export const SEMAINES_PAR_MOIS = 30.4 / 7;
 export const MARGE_MOIS = 20; // le menu peut dépasser le budget du mois de 20 $ au plus
@@ -56,6 +68,8 @@ export const echelle = (r, adultes) => {
 export function planifier(sem, cfg, choix) {
   const adultes = cfg.adultes, budgetSem = (adultes * cfg.bpp) / SEMAINES_PAR_MOIS;
   const rnd = hasard(graine(sem + ":" + (cfg.graine || 0)));
+  const SOUP = permis(SOUPERS, cfg), DEJ = permis(DEJEUNERS, cfg), COL = permis(COLLATIONS, cfg), SS = permis(SOUPES_SALADES, cfg);
+  const limite = cfg.cuisine ? cfg.cuisine * 60 : 0;
   const cases = Array.from({ length: 7 }, () => ({}));
   const entrees = () => {
     const E = [];
@@ -92,15 +106,27 @@ export function planifier(sem, cfg, choix) {
     return meilleur && meilleur.r;
   };
   for (let j = 0; j < 7; j++) {
-    if (!cases[j].sou) { const r = choisir(SOUPERS, j, "sou", utilises()); if (r) cases[j].sou = { id: r.id }; }
+    if (!cases[j].sou) { const r = choisir(SOUP, j, "sou", utilises()); if (r) cases[j].sou = { id: r.id }; }
   }
   for (let j = 0; j < 7; j++) {
-    if (!cases[j].dej) { const r = choisir(DEJEUNERS, j, "dej", new Set(cases.slice(Math.max(0, j - 2), j).map((c) => c.dej && c.dej.id))); if (r) cases[j].dej = { id: r.id }; }
-    if (!cases[j].col) { const r = choisir(COLLATIONS, j, "col", utilises()); if (r) cases[j].col = { id: r.id }; }
+    if (!cases[j].dej) { const r = choisir(DEJ, j, "dej", new Set(cases.slice(Math.max(0, j - 2), j).map((c) => c.dej && c.dej.id))); if (r) cases[j].dej = { id: r.id }; }
+    if (!cases[j].col) { const r = choisir(COL, j, "col", utilises()); if (r) cases[j].col = { id: r.id }; }
     if (!cases[j].din) {
-      if (j === 0) { const r = choisir(SOUPES_SALADES, j, "din", utilises()); if (r) cases[j].din = { id: r.id }; }
+      if (j === 0) { const r = choisir(SS, j, "din", utilises()); if (r) cases[j].din = { id: r.id }; }
       else cases[j].din = { restes: cases[j - 1].sou ? cases[j - 1].sou.id : null };
     }
+  }
+  // 5b) temps de cuisine : si le total dépasse les heures choisies, on remplace le souper non fixé le plus long par un plus court
+  const minutes = () => cases.reduce((t, c) => t + ["sou", "dej", "col"].reduce((u, k) => u + (c[k] ? actif(PAR_ID[c[k].id]) : 0), 0), 0);
+  for (let essai = 0; limite && essai < 20 && minutes() > limite; essai++) {
+    const cand = []; cases.forEach((c, j) => { if (c.sou && !(choix || {})[j + "-sou"]) cand.push([j, actif(PAR_ID[c.sou.id])]); });
+    cand.sort((a, b) => b[1] - a[1]);
+    if (!cand.length) break;
+    const j = cand[0][0]; const ancien = cases[j].sou; delete cases[j].sou;
+    const r = choisir(SOUP.filter((x) => actif(x) < cand[0][1]), j, "sou", utilises());
+    if (!r) { cases[j].sou = ancien; break; }
+    cases[j].sou = { id: r.id };
+    if (cases[j + 1] && cases[j + 1].din && cases[j + 1].din.restes != null && !(choix || {})[(j + 1) + "-din"]) cases[j + 1].din = { restes: r.id };
   }
   // 6) vérification : au-delà du budget + 20 $ par mois, on remplace le souper non fixé le plus cher
   const marge20 = MARGE_MOIS / SEMAINES_PAR_MOIS;
@@ -111,7 +137,7 @@ export function planifier(sem, cfg, choix) {
     if (!cand.length) break;
     cand.sort((a, b) => b[1] - a[1]);
     const j = cand[0][0]; const ancien = cases[j].sou; delete cases[j].sou;
-    const r = choisir(SOUPERS.filter((x) => x.cout < PAR_ID[ancien.id].cout), j, "sou", utilises());
+    const r = choisir(SOUP.filter((x) => x.cout < PAR_ID[ancien.id].cout && (!limite || actif(x) <= actif(PAR_ID[ancien.id]) || minutes() <= limite)), j, "sou", utilises());
     if (!r) { cases[j].sou = ancien; break; }
     cases[j].sou = { id: r.id };
     if (cases[j + 1] && cases[j + 1].din && cases[j + 1].din.restes != null && !(choix || {})[(j + 1) + "-din"]) cases[j + 1].din = { restes: r.id };
@@ -119,12 +145,12 @@ export function planifier(sem, cfg, choix) {
   // les restes suivent le souper de la veille (même après un changement)
   for (let j = 1; j < 7; j++) if (cases[j].din && cases[j].din.restes !== undefined && !(choix || {})[j + "-din"]) cases[j].din = { restes: cases[j - 1].sou ? cases[j - 1].sou.id : null };
   const E = entrees(); const lignes = panier(E);
-  return { cases, lignes, total: totalBudget(lignes), budgetSem, adultes };
+  return { cases, lignes, total: totalBudget(lignes), budgetSem, adultes, minutes: minutes(), limite };
 }
 
 /* Un autre repas pour une case : le meilleur candidat différent de l'actuel. */
 export function autreRepas(sem, cfg, choix, j, s) {
-  const pool = s === "sou" ? SOUPERS : s === "dej" ? DEJEUNERS : s === "col" ? COLLATIONS : SOUPES_SALADES;
+  const pool = permis(s === "sou" ? SOUPERS : s === "dej" ? DEJEUNERS : s === "col" ? COLLATIONS : SOUPES_SALADES, cfg);
   const plan = planifier(sem, cfg, choix);
   const actuel = plan.cases[j][s];
   const pris = new Set(plan.cases.flatMap((c) => ["dej", "sou", "col", "din"].map((x) => c[x] && c[x].id)).filter(Boolean));

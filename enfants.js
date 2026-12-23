@@ -91,11 +91,13 @@ export function evTexte(x) {
   if (x.k === "tirage") return `Tirage${d.ms ? ` · ${durTxt(d.ms)}` : ""}${d.ml ? ` · ${d.ml} ml` : ""}`;
   if (x.k === "biberon") return `Biberon · ${d.ml || "?"} ml${d.note ? ` · ${esc(d.note)}` : ""}`;
   if (x.k === "couche") return `Couche · ${COUCHES[d.type] || ""}`;
-  if (x.k === "humeur") return `Humeur · ${{ heureux: "heureux", grincheux: "grincheux", colere: "en colère" }[d.v] || ""}`;
+  if (x.k === "humeur") return `Humeur · ${{ heureux: "heureux", grincheux: "grincheux", triste: "triste", colere: "en colère", fatigue: "fatigué" }[d.v] || ""}`;
   if (x.k === "pot") return `Pot · ${d.type === "reussi" ? "réussi" : "essai"}`;
   if (x.k === "quart") return d.etat === "debut" ? "Début de quart" : "Fin de quart";
   return `${KIND[x.k] || x.k}${d.lib ? ` (${esc(d.lib)})` : ""}${d.ms ? ` · ${durTxt(d.ms)}` : ""}`;
 }
+const HUM = [["heureux", "Heureux", "humeur_content"], ["triste", "Triste", "humeur_triste"], ["colere", "En colère", "humeur_fache"], ["fatigue", "Fatigué", "humeur_fatigue"]];
+const humeurs = () => HUM.map(([v, l, d]) => `<button class="chip hum" data-h="${v}">${dessin(d, 44, "")}<span>${l}</span></button>`).join("");
 function tabJour(c, e, m) {
   const { state } = ctx, d = iso(), g = groupe(m), id = e.id, evs = evJour(id, d), enc = enCours(id);
   const tot = (k, f) => evs.filter((x) => x.k === k).reduce((s, x) => s + (f(x.d || {}) || 0), 0);
@@ -109,11 +111,11 @@ function tabJour(c, e, m) {
   if (enc) h += `<div class="enc"><span class="etiq">EN COURS</span><b>${KIND[enc.k]}${enc.cote ? ` · sein ${enc.cote === "G" ? "gauche" : "droit"}` : ""}${enc.lib ? ` (${esc(enc.lib)})` : ""}</b><span class="chr-t" id="chr">0 min 00 s</span><button class="bouton" id="stop">Arrêter</button></div>`;
   if (g === "bebe") {
     h += `<div class="lb">NOTER</div><div class="grille-e">${bt("sein-G", "Sein gauche")}${bt("sein-D", "Sein droit")}${bt("biberon", "Biberon")}${bt("tirage", "Tirage")}${bt("couche", "Couche")}${bt("sieste", "Sieste")}${bt("eveil", "Éveil")}${bt("pleurs", "Pleurs")}${bt("chrono", "Autre chrono")}</div>`;
-    if (m >= 3) h += `<div class="lb">DENT ET HUMEUR</div><div class="rang">${bt("dent", "Une dent perce")}${["heureux", "grincheux", "colere"].map((v) => `<button class="chip" data-h="${v}">${{ heureux: "😊 Heureux", grincheux: "😐 Grincheux", colere: "😠 En colère" }[v]}</button>`).join("")}</div>`;
+    if (m >= 3) h += `<div class="lb">DENT ET HUMEUR</div><div class="rang">${bt("dent", "Une dent perce")}${humeurs()}</div>`;
     if (m < 2) h += `<div class="lb">QUARTS ENTRE LES PARENTS (facultatif)</div><div class="rang">${bt("q-debut", "Je prends le quart")}${bt("q-fin", "Je finis mon quart")}</div>${(() => { const q = [...tousEv(id)].filter((x) => x.k === "quart").sort((a, b) => b.t - a.t)[0]; return q && q.d.etat === "debut" ? `<p class="rs fort">Quart en cours : ${esc(nomDe(q.par))} depuis ${fmtH(hm(q.t))}.</p>` : ""; })()}`;
   } else {
     h += `<div class="lb">NOTER</div><div class="grille-e">${bt("sieste", "Sieste")}${bt("pleurs", "Pleurs")}${bt("chrono", "Autre chrono")}${bt("pot-essai", "Pot : essai")}${bt("pot-reussi", "Pot : réussi")}</div>`;
-    if (m < 60) h += `<div class="lb">HUMEUR</div><div class="rang">${["heureux", "grincheux", "colere"].map((v) => `<button class="chip" data-h="${v}">${{ heureux: "😊 Heureux", grincheux: "😐 Grincheux", colere: "😠 En colère" }[v]}</button>`).join("")}</div>`;
+    h += `<div class="lb">HUMEUR</div><div class="rang">${humeurs()}</div>`;
   }
   h += `${totaux}<div class="lb">AUJOURD'HUI</div>${evs.length ? `<div class="blanc-liste">${evs.slice().reverse().map((x) => `<div class="ev"><span class="hr">${fmtH(hm(x.t))}</span><span class="lib">${evTexte(x)}</span><span class="rs pt">${esc(nomDe(x.par))}</span><button class="x" data-del="${x.id}" aria-label="Retirer">×</button></div>`).join("")}</div>` : `<p class="note-pet">Rien de noté aujourd'hui.</p>`}`;
   c.innerHTML = h;

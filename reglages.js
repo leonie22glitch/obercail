@@ -5,7 +5,7 @@ import { Q, saveQ } from "./lancement.js";
 
 export const TEXTE_SANTE = `<p><b>Santé et alimentation.</b> Obercail est un outil d'organisation. Il ne donne aucun avis médical et ne remplace ni ton médecin, ni une nutritionniste, ni les conseils de ton professionnel de la santé. Pour les enfants et les bébés, vérifie toujours avec lui. Les recettes montrent leurs allergènes courants, mais tu dois lire l'étiquette des produits.</p>
 <p><b>Tes renseignements.</b> L'appli garde le strict minimum : ton prénom, ton courriel et ce que tu y écris (agenda, menus, enfants). Rien n'est vendu ni partagé, sauf avec les personnes de ta famille que tu invites. Les photos restent sur ton téléphone. Tu peux supprimer ton compte quand tu veux : tes renseignements personnels et tes réponses au questionnaire sont alors supprimés, et ce qui est commun à la famille reste pour l'autre parent. Si tu es le dernier parent, tout est supprimé.</p>
-<p><b>Contact.</b> Une adresse de contact pour les problèmes et les demandes de suppression sera ajoutée bientôt.</p>`;
+<p><b>Contact.</b> Pour un problème, une question ou une demande de suppression de tes données : massotherapie.leonie@gmail.com.</p>`;
 
 export function renderReglages($app) {
   const { state, api } = ctx; const p = state.profile, part = partenaire();

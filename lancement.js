@@ -163,9 +163,15 @@ const SEC = {
       <div class="lb">TEMPS POUR CUISINER (HEURES PAR SEMAINE)</div>
       <div class="gros-n"><span id="tv">${q.cuisine ?? 5}</span> h</div>
       <input type="range" id="tr" min="1" max="12" step="1" value="${q.cuisine ?? 5}" aria-label="Heures de cuisine par semaine">
-      <p class="rs">Peu : moins de 3 h · Moyen : 3 à 6 h · Beaucoup : plus de 6 h. Le menu en tiendra compte bientôt.</p>`;
+      <p class="rs">Le menu garde le total de cuisine sous ce nombre d'heures (les soupers trop longs sont remplacés). La mijoteuse compte pour environ 25 minutes de travail.</p>
+      <div class="lb">CE QUE TU NE MANGES PAS OU N'AIMES PAS</div>
+      <div class="rang">${["Bœuf", "Porc", "Poulet", "Poisson", "Fruits de mer", "Dinde", "Veau", "Canard"].map((p) => `<button class="chip ${(q.sansProt || []).includes(p) ? "on" : ""}" data-sp="${p}">${p}</button>`).join("")}</div>
+      <input type="text" id="sans" maxlength="120" placeholder="Autres aliments à éviter, séparés par des virgules" value="${esc(q.sans || "")}" aria-label="Autres aliments à éviter">
+      <p class="rs">Les recettes avec ces aliments ne sont pas proposées. Ce que tu choisis toi-même dans le menu reste.</p>`;
     const r = c.querySelector("#br"); r.oninput = () => { c.querySelector("#bv").textContent = r.value; };
     r.onchange = async () => { await ecrireRepas("config", { ...((ctx.state.repas || {}).config || {}), adultes: cfg.adultes, bpp: Number(r.value) }); };
+    c.querySelectorAll("[data-sp]").forEach((b) => b.onclick = async () => { const p = b.dataset.sp, A = Q().sansProt || []; await saveQ({ sansProt: A.includes(p) ? A.filter((x) => x !== p) : A.concat([p]) }); redessin(); });
+    c.querySelector("#sans").onchange = (e) => saveQ({ sans: e.target.value.trim() });
     const t = c.querySelector("#tr"); t.oninput = () => { c.querySelector("#tv").textContent = t.value; }; t.onchange = () => saveQ({ cuisine: Number(t.value) });
   },
   maison(c, redessin) {
