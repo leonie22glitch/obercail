@@ -4,6 +4,8 @@ import { JOURS, MOIS, catOf, suggestCat, iso, addDays, parseISO, fmtH, hmIn, hmO
   dayItems, proposals, weekGoals, disposer, hauteur, PX, DEB, FIN, isDoneOn, itemDoneOn, isMulti } from "./data.js";
 
 import { carteSouper, lierSouper } from "./menu.js";
+import { pourMoi, invitationPour, refusPour, partenaire, nomDe, moi } from "./vie.js";
+import { aideOn } from "./lancement.js";
 
 const aujourdhui = () => iso();
 const quandTxt = (d, t) => {
@@ -16,9 +18,9 @@ const quandTxt = (d, t) => {
 export async function basculerFait(b, date) {
   const { api, state } = ctx; const fid = state.profile.familyId;
   if (b.rep && b.rep !== "non") {
-    const l = new Set(b.doneDates || []); l.has(date) ? l.delete(date) : l.add(date);
-    await api.updateBloc(fid, b.id, { doneDates: [...l] });
-  } else await api.updateBloc(fid, b.id, { done: !b.done });
+    const l = new Set(b.doneDates || []); const etait = l.has(date); etait ? l.delete(date) : l.add(date);
+    await api.updateBloc(fid, b.id, { doneDates: [...l], doneBy: { ...(b.doneBy || {}), [date]: etait ? null : state.user.uid } });
+  } else await api.updateBloc(fid, b.id, { done: !b.done, doneBy: b.done ? null : state.user.uid });
 }
 export async function basculerItem(b, date, id) {
   const { api, state } = ctx; const fid = state.profile.familyId;
@@ -33,7 +35,7 @@ async function accepter(p) {
   const { api, state } = ctx;
   await api.addBloc(state.profile.familyId, state.user.uid, {
     title: p.model.title, cat: p.model.cat, date: p.date, start: p.start, dur: p.dur, ta: p.model.ta || 0, tr: p.model.tr || 0,
-    inMonth: !!p.model.inMonth, rep: "non", fromTemplate: p.model.id, rappel: !!p.model.rappel, items: (p.model.items || []).map((x) => ({ ...x, done: false })), note: p.model.note || ""
+    inMonth: !!p.model.inMonth, rep: "non", who: "moi", fromTemplate: p.model.id, rappel: !!p.model.rappel, items: (p.model.items || []).map((x) => ({ ...x, done: false })), note: p.model.note || ""
   });
   toast(`${p.model.title} : ${quandTxt(p.date, p.start)}.`);
 }
@@ -83,6 +85,24 @@ function lierEntete(root) {
   }, { passive: true });
 }
 
+/* ---------- Invitations du partenaire ---------- */
+function carteInvitations() {
+  const { state } = ctx; const inv = state.blocs.filter(invitationPour), ref = state.blocs.filter(refusPour);
+  if (!inv.length && !ref.length) return "";
+  const quand = (b) => (b.date ? `${b.date === aujourdhui() ? "aujourd'hui" : b.date}${Number.isInteger(b.start) ? ", " + fmtH(b.start) : ""}` : "à placer");
+  return `<div class="propose-carte inv"><div class="etiq">${inv.length ? "INVITATION DE " + esc(nomDe(inv[0].owner).toUpperCase()) : "RÉPONSE"}</div>
+    ${inv.map((b) => `<div class="pt">${esc(b.title)} <span>· ${quand(b)}</span></div><div class="deux-b"><button class="bt plein" data-ia="${b.id}">Accepter</button><button class="bt" data-ic="${b.id}">Changer l'heure</button><button class="bt" data-ir="${b.id}">Refuser</button></div>`).join("")}
+    ${ref.map((b) => `<div class="pt">${esc(b.title)} <span>· refusé</span></div><div class="deux-b"><button class="bt" data-iv="${b.id}">OK</button></div>`).join("")}</div>`;
+}
+function lierInvitations(root) {
+  const { state, api } = ctx, fid = state.profile.familyId, me = state.user.uid;
+  const rep = (id, v) => { const b = state.blocs.find((x) => x.id === id); return api.updateBloc(fid, id, { inv: { ...(b.inv || {}), [me]: v } }); };
+  root.querySelectorAll("[data-ia]").forEach((x) => x.onclick = async () => { await rep(x.dataset.ia, "ok"); toast("C'est accepté."); });
+  root.querySelectorAll("[data-ir]").forEach((x) => x.onclick = async () => { await rep(x.dataset.ir, "non"); toast("C'est refusé."); });
+  root.querySelectorAll("[data-ic]").forEach((x) => x.onclick = async () => { await rep(x.dataset.ic, "ok"); ouvrirBloc(x.dataset.ic); });
+  root.querySelectorAll("[data-iv]").forEach((x) => x.onclick = () => api.updateBloc(fid, x.dataset.iv, { refusVu: true }));
+}
+
 /* ---------- Accueil ---------- */
 export function renderAccueil($app) {
   const old = document.querySelector(".page"); if (old) ctx.state.scrollTop = old.scrollTop;
@@ -90,7 +110,7 @@ export function renderAccueil($app) {
 }
 
 function semaineBarres(blocs) {
-  const g = weekGoals(blocs, aujourdhui());
+  const g = weekGoals(blocs, aujourdhui(), pourMoi);
   if (!g.length) return `<p class="note-pet">Quand tu crées un bloc « plusieurs fois par semaine », tu vois ici ce qu'il reste à faire.</p>`;
   return `<div class="trois">${g.map((x) => `
     <div class="mini"><span class="t">${esc(x.titre)}</span><span class="c">${x.done} sur ${x.goal}</span>
@@ -103,8 +123,8 @@ function avecAgenda($app) {
   const timed = items.filter((x) => x.start != null && !x.multi);
   const multi = items.filter((x) => x.multi);
   const libres = items.filter((x) => x.start == null && !x.multi);
-  const backlog = state.blocs.filter((b) => b.aplacer && !b.date);
-  const props = proposals(state.blocs, aujourdhui());
+  const backlog = state.blocs.filter((b) => b.aplacer && !b.date && pourMoi(b));
+  const props = proposals(state.blocs, aujourdhui(), aujourdhui(), pourMoi);
   const p = props[0];
 
   let grille = "";
@@ -159,6 +179,7 @@ function avecAgenda($app) {
   <div class="page">
     ${entete()}
     ${state.date === iso() ? carteSouper() : ""}
+    ${carteInvitations()}
     ${carteProp}
     ${bandeau}
     <div class="defile" id="defile"><div class="jrn" style="height:${Math.round((FIN - DEB) * PX) + 24}px">${grille}${trajets}${blocs}${prop}${maintenant}${items.length ? "" : `<div class="vide-j hand">Journée libre</div>`}</div></div>
@@ -169,7 +190,7 @@ function avecAgenda($app) {
   </div>
   ${barre("home")}`;
   const root = $app;
-  lierEntete(root); lierBarre(root); lierSouper(root);
+  lierEntete(root); lierBarre(root); lierSouper(root); lierInvitations(root);
   if (p) { root.querySelector("#acc").onclick = () => accepter(p); root.querySelector("#tard").onclick = () => plusTard(p); }
   const sc = root.querySelector("#defile");
   const page = root.querySelector(".page");
@@ -265,7 +286,7 @@ function sansAgenda($app) {
   const items = dayItems(state.blocs, d);
   const calendrier = items.filter((x) => x.multi || (x.start != null && ["travail", "rdv"].includes(x.b.cat)));
   const taches = items.filter((x) => !calendrier.includes(x));
-  const backlog = state.blocs.filter((b) => b.aplacer && !b.date).map((b) => ({ b, date: d, start: null, dur: b.dur || 30, done: !!b.done }));
+  const backlog = state.blocs.filter((b) => b.aplacer && !b.date && pourMoi(b)).map((b) => ({ b, date: d, start: null, dur: b.dur || 30, done: !!b.done }));
   const cartes = [...taches, ...backlog];
   state.ouvert = state.ouvert || {};
   const cal = calendrier.length ? `<div class="blanc-liste">${calendrier.sort((a, b) => (a.start ?? 0) - (b.start ?? 0)).map((x, i) => `
@@ -287,6 +308,7 @@ function sansAgenda($app) {
   <div class="page">
     ${entete()}
     ${state.date === iso() ? carteSouper() : ""}
+    ${carteInvitations()}
     <div class="etiq sem">DANS TON CALENDRIER</div>${cal}
     <div class="etiq sem">À FAIRE</div>
     ${lignes || `<p class="note-pet">Rien à faire ce jour-là. Touche le « + » pour ajouter quelque chose.</p>`}
@@ -297,7 +319,7 @@ function sansAgenda($app) {
     <div style="height:84px"></div>
   </div>
   ${barre("home")}`;
-  lierEntete($app); lierBarre($app); lierSouper($app);
+  lierEntete($app); lierBarre($app); lierSouper($app); lierInvitations($app);
   const page = $app.querySelector(".page"); if (state.scrollTop != null) page.scrollTop = state.scrollTop;
   $app.querySelector("#agenda").onclick = () => { state.view = "semaine"; ctx.render(); };
   $app.querySelectorAll(".ligne-cal").forEach((b) => b.onclick = () => ouvrirBloc(b.dataset.bloc));
@@ -361,7 +383,7 @@ export function openAjout() {
       const heure = hmIn(q("#ah").value);
       return {
         title, cat: suggestCat(title) || "maison", dur: S.dur, rep: "non", inMonth: false, ta: 0, tr: 0, items: [], note: "", rappel: false,
-        who: S.qui === 0 ? "moi" : S.qui === 1 ? "partenaire" : "deux", epicerie: S.epi,
+        who: S.qui === 0 ? "moi" : S.qui === 1 ? "partenaire" : "deux", invite: S.qui > 0, epicerie: S.epi,
         ...(S.quand === 1 ? { aplacer: true, date: "", start: null } : { date: state.date, start: S.opt && heure != null ? heure : null })
       };
     };
@@ -382,38 +404,30 @@ export function openAjout() {
 /* ---------- Menu (3 points) ---------- */
 export function openMenu() {
   const { state, api } = ctx;
-  const avec = state.profile.aide !== false;
+  const avec = state.profile.aide !== false, seul = (state.family?.members || []).length < 2;
   openFeuille(`
     <h2 class="hand">Menu</h2>
     ${interrupteur("aide", avec, "Aide d'agenda", avec ? "Ta journée en blocs, avec les blocs à glisser." : "Une simple liste de ce qu'il y a à faire.")}
     <div class="menu">
-      <button id="vmenu">Menu de la semaine</button>
-      <button id="vepi">Liste d'épicerie</button>
-      <button id="nomfam">Nom de la famille</button>
-      <button id="sortir">Me déconnecter</button>
+      ${aideOn("repas") ? `<button id="vmenu">Menu de la semaine</button>` : ""}
+      ${aideOn("epicerie") ? `<button id="vepi">Liste d'épicerie</button>` : ""}
+      <button id="vtemps">Le temps passé</button>
+      <button id="vannee">Ton année en famille</button>
+      ${seul ? `<button id="vinv">Inviter mon partenaire</button>` : ""}
+      <button id="vreg">Réglages</button>
+      <button id="vq">Questionnaire</button>
     </div>
-    <p class="mention">Bientôt ici : les enfants et le reste.${ctx.demo ? " (Mode démonstration)" : ""}</p>`, (f) => {
+    ${ctx.demo ? `<p class="mention">(Mode démonstration)</p>` : ""}`, (f) => {
+    const va = (v) => () => { f.remove(); state.scrollTop = null; state.view = v; ctx.render(); };
     f.querySelector("#aide").onclick = async () => {
       state.profile = { ...state.profile, aide: !avec };
       await api.updateProfile(state.user.uid, { aide: !avec });
       f.remove(); ctx.render();
     };
-    f.querySelector("#vmenu").onclick = () => { f.remove(); state.menuWk = null; state.menuDay = null; state.view = "menu"; ctx.render(); };
-    f.querySelector("#vepi").onclick = () => { f.remove(); state.view = "epicerie"; ctx.render(); };
-    f.querySelector("#sortir").onclick = async () => { f.remove(); await api.signOut(); };
-    f.querySelector("#nomfam").onclick = () => {
-      f.remove();
-      openFeuille(`<h2 class="hand">Nom de la famille</h2>
-        <form id="fn"><label class="champ"><span>Comment s'appelle votre famille ?</span>
-        <input name="n" maxlength="40" value="${esc(state.family?.nom || "")}"></label>
-        <button class="bouton" type="submit">Enregistrer</button></form>`, (g) => {
-        g.querySelector("form").onsubmit = async (e) => {
-          e.preventDefault();
-          const n = g.querySelector("input").value.trim() || "Ma famille";
-          await api.renameFamily(state.profile.familyId, n);
-          state.family = { ...state.family, nom: n }; g.remove(); ctx.render();
-        };
-      });
-    };
+    const lie = (id, fn) => { const e = f.querySelector(id); if (e) e.onclick = fn; };
+    lie("#vmenu", () => { f.remove(); state.menuWk = null; state.menuDay = null; state.view = "menu"; ctx.render(); });
+    lie("#vepi", va("epicerie")); lie("#vtemps", va("temps")); lie("#vannee", va("annee")); lie("#vreg", va("reglages"));
+    lie("#vinv", () => { f.remove(); state.view = "reglages"; state.ouvrirInvitation = true; ctx.render(); });
+    lie("#vq", () => { f.remove(); state.qMode = "index"; state.view = "quest"; ctx.render(); });
   });
 }

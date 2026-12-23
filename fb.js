@@ -3,12 +3,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
   signInWithEmailAndPassword, signOut as fbSignOut, sendPasswordResetEmail,
-  setPersistence, browserLocalPersistence
+  setPersistence, browserLocalPersistence, deleteUser, EmailAuthProvider, reauthenticateWithCredential
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where,
-  onSnapshot, writeBatch, serverTimestamp
+  onSnapshot, writeBatch, serverTimestamp, getDocs, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -69,15 +69,21 @@ export const api = {
       }
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const uid = cred.user.uid;
-      const fid = doc(collection(db, "families")).id;
+      const joint = inv.data().familyId || null; // code créé par un parent pour inviter son partenaire
+      const fid = joint || doc(collection(db, "families")).id;
       const batch = writeBatch(db);
       batch.update(doc(db, "invitations", c), { used: true, usedBy: uid });
-      batch.set(doc(db, "families", fid), {
-        nom: "Ma famille", members: [uid], createdBy: uid, createdAt: serverTimestamp()
-      });
-      batch.set(doc(db, "users", uid), {
-        prenom: prenom.trim(), email: email.trim(), familyId: fid, createdAt: serverTimestamp()
-      });
+      if (joint) {
+        batch.update(doc(db, "families", fid), { members: arrayUnion(uid), ["noms." + uid]: prenom.trim() });
+        batch.set(doc(db, "users", uid), { prenom: prenom.trim(), email: email.trim(), familyId: fid, joinCode: c, createdAt: serverTimestamp() });
+      } else {
+        batch.set(doc(db, "families", fid), {
+          nom: "Ma famille", members: [uid], inv: c, noms: { [uid]: prenom.trim() }, createdBy: uid, createdAt: serverTimestamp()
+        });
+        batch.set(doc(db, "users", uid), {
+          prenom: prenom.trim(), email: email.trim(), familyId: fid, createdAt: serverTimestamp()
+        });
+      }
       await batch.commit();
       return uid;
     } catch (e) {
@@ -139,6 +145,41 @@ export const api = {
     });
   },
   async setRepas(fid, id, obj) { await setDoc(doc(db, "families", fid, "repas", id), { j: JSON.stringify(obj), maj: serverTimestamp() }); },
+  // Section « vie de famille » (enfants, suivi, qui fait quoi…) : un document par sujet, contenu gardé en un seul texte JSON.
+  watchVie(fid, cb) {
+    return onSnapshot(collection(db, "families", fid, "vie"), (snap) => {
+      const o = {}; snap.docs.forEach((d) => { try { o[d.id] = JSON.parse(d.data().j || "{}"); } catch (e) { o[d.id] = {}; } });
+      cb(o);
+    });
+  },
+  async setVie(fid, id, obj) { await setDoc(doc(db, "families", fid, "vie", id), { j: JSON.stringify(obj), maj: serverTimestamp() }); },
+  async setNom(fid, uid, prenom) { await updateDoc(doc(db, "families", fid), { ["noms." + uid]: prenom }); },
+  // Un parent crée un code à usage unique pour que son partenaire rejoigne la même famille.
+  async creerCodePartenaire(fid, uid) {
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint8Array(12));
+    const c = normalizeCode([...r].map((x) => A[x % A.length]).join(""));
+    await setDoc(doc(db, "invitations", c), { used: false, familyId: fid, by: uid, createdAt: serverTimestamp() });
+    return c;
+  },
+  // Supprime le compte de la personne ; ses recettes et tout ce qui est commun restent pour l'autre parent. Dernier parent : tout est supprimé.
+  async deleteAccount(fid, uid, motDePasse) {
+    const u = auth.currentUser;
+    try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, motDePasse)); }
+    catch (e) { throw new Error("Mot de passe incorrect."); }
+    const fam = await getDoc(doc(db, "families", fid));
+    const membres = (fam.exists() ? fam.data().members : []) || [];
+    if (membres.filter((m) => m !== uid).length === 0) {
+      for (const sous of ["blocs", "repas", "vie", "tasks"]) {
+        const s = await getDocs(collection(db, "families", fid, sous));
+        for (const d of s.docs) await deleteDoc(d.ref);
+      }
+      await deleteDoc(doc(db, "families", fid));
+    } else {
+      await updateDoc(doc(db, "families", fid), { members: arrayRemove(uid) });
+    }
+    await deleteDoc(doc(db, "users", uid));
+    await deleteUser(u);
+  },
   async updateProfile(uid, patch) { await updateDoc(doc(db, "users", uid), clean(patch)); },
   async setDone(fid, id, done) { await updateDoc(doc(db, "families", fid, "tasks", id), { done }); },
   async removeTask(fid, id) { await deleteDoc(doc(db, "families", fid, "tasks", id)); }

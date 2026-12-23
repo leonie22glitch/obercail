@@ -29,6 +29,7 @@ export const barre = (actif) => `
     <button data-nav="home" class="${actif === "home" ? "on" : ""}">Aujourd'hui</button>
     <button data-nav="semaine" class="${actif === "semaine" ? "on" : ""}">Semaine</button>
     <button data-nav="mois" class="${actif === "mois" ? "on" : ""}">Mois</button>
+    ${(ctx.state.vie?.enfants?.liste || []).length ? `<button data-nav="enfants" class="${actif === "enfants" ? "on" : ""}">Enfants</button>` : ""}
   </div></nav>`;
 export function lierBarre(root) {
   root.querySelectorAll("[data-nav]").forEach((b) => b.onclick = () => { ctx.state.view = b.dataset.nav; ctx.state.scrollTop = null; ctx.render(); });

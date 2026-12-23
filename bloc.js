@@ -177,7 +177,7 @@ export function renderBloc($app) {
       title, cat, date, date2: F.multi ? F.date2 : "", start: F.start, dur: F.dur, note: F.note, items: F.items,
       inMonth: F.inMonth || F.multi, bandColor: F.bandColor, t2: F.multi ? F.t2 : null,
       rep: F.multi ? "non" : F.rep, days: F.days, rappel: F.rappel, ta: showT ? F.ta : 0, tr: showT ? F.tr : 0,
-      freq: F.freq, who: F.who, aplacer: !date && F.start == null, epicerie: F.epicerie
+      freq: F.freq, who: F.who, invite: F.who === "partenaire" || F.who === "deux", aplacer: !date && F.start == null, epicerie: F.epicerie
     };
     const fid = ctx.state.profile.familyId;
     try {

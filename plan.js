@@ -6,11 +6,11 @@ export const PAR_ID = Object.fromEntries(RECETTES.map((r) => [r.id, r]));
 const SOUPERS = RECETTES.filter((r) => r.cat === "souper");
 const DEJEUNERS = RECETTES.filter((r) => r.cat === "dejeuner" && (r.min || 0) <= 25);
 const TOUT_COL = RECETTES.filter((r) => r.cat === "collation");
-const COLLATIONS = TOUT_COL.filter((r) => ["Simple", "Crudités et trempette"].includes(r.typ));
+const COLLATIONS = TOUT_COL.filter((r) => ["Simple", "Crudités et trempette", "Prêt à manger"].includes(r.typ));
 const SOUPES_SALADES = TOUT_COL.filter((r) => ["Soupe", "Salade de pâtes", "Salade de légumes"].includes(r.typ) && r.nom !== "Salade de concombres");
 export const SLOTS = [["dej", "Déjeuner"], ["din", "Dîner"], ["sou", "Souper"], ["col", "Collation"]];
 export const SEMAINES_PAR_MOIS = 30.4 / 7;
-export const MARGE_MOIS = 40; // le menu peut dépasser le budget du mois de 40 $ au plus
+export const MARGE_MOIS = 20; // le menu peut dépasser le budget du mois de 20 $ au plus
 const ESTIME_SANS_PRIX = 4; // prix moyen par défaut d'un ingrédient sans prix (marqué « estimation »)
 
 function graine(s) { let h = 1779033703 ^ s.length; for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } return h >>> 0; }
@@ -102,11 +102,11 @@ export function planifier(sem, cfg, choix) {
       else cases[j].din = { restes: cases[j - 1].sou ? cases[j - 1].sou.id : null };
     }
   }
-  // 6) vérification : au-delà du budget + 40 $ par mois, on remplace le souper non fixé le plus cher
-  const marge40 = MARGE_MOIS / SEMAINES_PAR_MOIS;
+  // 6) vérification : au-delà du budget + 20 $ par mois, on remplace le souper non fixé le plus cher
+  const marge20 = MARGE_MOIS / SEMAINES_PAR_MOIS;
   for (let essai = 0; essai < 25; essai++) {
     const total = totalBudget(panier(entrees()));
-    if (total <= budgetSem + marge40) break;
+    if (total <= budgetSem + marge20) break;
     const cand = []; cases.forEach((c, j) => { if (c.sou && !(choix || {})[j + "-sou"]) cand.push([j, PAR_ID[c.sou.id].cout]); });
     if (!cand.length) break;
     cand.sort((a, b) => b[1] - a[1]);

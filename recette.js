@@ -1,6 +1,10 @@
 // Le mode recette : une étape à la fois (texte copié tel quel), quantités en petit dessous, minuteurs à l'heure de l'horloge.
 import { ctx, esc } from "./ctx.js";
 import { PAR_ID } from "./plan.js";
+import { enfants, ageMois } from "./vie.js";
+// Le nom de l'enfant du foyer (le plus jeune de moins de 2 ans) remplace le nom écrit dans les notes de la recette.
+const petitNom = () => { const L = enfants().filter((e) => ageMois(e.naiss) < 24).sort((a, b) => String(b.naiss).localeCompare(String(a.naiss))); return L[0] ? L[0].prenom : "bébé"; };
+const perso = (t) => String(t).replace(/Léa/g, petitNom());
 
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(s % 60).padStart(2, "0"); };
 const sans = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[’']/g, "'");
@@ -74,7 +78,7 @@ export function renderRecette($app) {
         : `<div class="rec-carte">${String(txt).split("\n").map((p) => `<p class="rec-p">${esc(p)}</p>`).join("")}
           ${mins.map((v) => `<button class="lt" data-lt="${v}" ${enCours(v) ? "disabled" : ""}>${enCours(v) ? `Minuteur de ${libelle(v)} : en cours` : `Lancer ${libelle(v)}`}</button>`).join("")}</div>
           ${ings.length ? `<div class="rec-ing"><p class="lb">POUR CETTE ÉTAPE</p>${ings.map((i) => `<div class="ing"><span>${esc(i.t)}</span></div>`).join("")}</div>` : ""}`}
-        ${petits ? `<div class="petits"><p class="lb">POUR LES PETITS ET LES ALLERGÈNES</p>${r.enf ? `<p class="rs">${esc(r.enf)}</p>` : ""}${r.lea ? `<p class="rs"><b>Idée pour bébé (à valider) :</b> ${esc(r.lea)}</p>` : ""}${r.allerg ? `<p class="rs"><b>Allergènes courants :</b> ${esc(r.allerg)}</p>` : ""}</div>` : ""}
+        ${petits ? `<div class="petits"><p class="lb">POUR LES PETITS ET LES ALLERGÈNES</p>${r.enf ? `<p class="rs">${esc(perso(r.enf))}</p>` : ""}${r.lea ? `<p class="rs"><b>Idée pour ${esc(petitNom())} (à valider) :</b> ${esc(perso(r.lea))}</p>` : ""}${r.allerg ? `<p class="rs"><b>Allergènes courants :</b> ${esc(r.allerg)}</p>` : ""}</div>` : ""}
         ${cons ? `<div class="petits cons"><p class="lb">CONSERVATION</p>${r.garde ? `<p class="rs">${esc(r.garde)}</p>` : ""}${r.frigo ? `<p class="rs"><b>Au frigo :</b> ${esc(r.frigo)}</p>` : ""}${r.cong ? `<p class="rs"><b>Congélation :</b> ${esc(r.cong)}</p>` : ""}</div>` : ""}
       </div>
       <p class="rs pet c">L'écran reste allumé pendant la recette. Le minuteur sonne tant que l'application est ouverte.</p>

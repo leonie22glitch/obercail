@@ -86,9 +86,9 @@ export const monthEligible = (b) => !!b.inMonth || isMulti(b);
 
 /* ---------- Propositions (« X fois par semaine ») ---------- */
 // Un modèle (freq > 0) propose des moments libres. Rien n'est placé sans ton accord.
-export function proposals(blocs, today, ref = today) {
+export function proposals(blocs, today, ref = today, ok = () => true) {
   const ws = weekStart(ref), out = [];
-  const models = blocs.filter((b) => b.freq > 0 && !b.fromTemplate);
+  const models = blocs.filter((b) => b.freq > 0 && !b.fromTemplate && ok(b));
   models.forEach((m) => {
     const accepted = blocs.filter((x) => x.fromTemplate === m.id && x.date >= ws && x.date <= addDays(ws, 6)).length;
     let need = m.freq - accepted;
@@ -109,9 +109,9 @@ export function proposals(blocs, today, ref = today) {
   });
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 }
-export function weekGoals(blocs, today) {
+export function weekGoals(blocs, today, ok = () => true) {
   const ws = weekStart(today), we = addDays(ws, 6);
-  return blocs.filter((b) => b.freq > 0 && !b.fromTemplate).map((m) => {
+  return blocs.filter((b) => b.freq > 0 && !b.fromTemplate && ok(b)).map((m) => {
     const done = blocs.filter((x) => x.fromTemplate === m.id && x.date >= ws && x.date <= we && isDoneOn(x, x.date)).length;
     return { titre: m.title, done, goal: m.freq };
   });

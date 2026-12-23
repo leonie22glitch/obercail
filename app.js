@@ -6,13 +6,17 @@ import { renderBloc } from "./bloc.js";
 import { renderSemaine, renderMois } from "./agenda.js";
 import { renderMenu, renderEpicerie } from "./menu.js";
 import { renderRecette, quitterRecette } from "./recette.js";
+import { renderEnfants, renderEnfant, renderDodo, rappelDodo } from "./enfants.js";
+import { renderLancement, renderQuestionnaire, renderQqf } from "./lancement.js";
+import { renderReglages } from "./reglages.js";
+import { renderTemps, renderAnnee } from "./bilan.js";
 
 const demo = new URLSearchParams(location.search).has("demo");
 const { api, normalizeCode } = await (demo ? import("./fb-demo.js") : import("./fb.js"));
 const $app = document.getElementById("app");
 const state = {
   user: null, profile: null, family: null, mode: "connexion", erreur: "", info: "",
-  blocs: [], unsub: null, unsubR: null, repas: {}, recette: null, menuWk: null, menuDay: null, porteVue: false,
+  blocs: [], unsub: null, unsubR: null, unsubV: null, repas: {}, vie: {}, recette: null, menuWk: null, menuDay: null, porteVue: false,
   date: iso(), view: "home", scrollTop: null, edit: null,
   semOff: 0, semSel: null, moisY: null, moisM: null, moisSel: null, rappels: {}
 };
@@ -91,6 +95,15 @@ function render() {
   else if (state.view === "menu") renderMenu($app);
   else if (state.view === "epicerie") renderEpicerie($app);
   else if (state.view === "recette") renderRecette($app);
+  else if (state.view === "lancement") renderLancement($app);
+  else if (state.view === "quest") renderQuestionnaire($app);
+  else if (state.view === "qqf") renderQqf($app);
+  else if (state.view === "reglages") renderReglages($app);
+  else if (state.view === "enfants") renderEnfants($app);
+  else if (state.view === "enfant") renderEnfant($app);
+  else if (state.view === "dodo") renderDodo($app);
+  else if (state.view === "temps") renderTemps($app);
+  else if (state.view === "annee") renderAnnee($app);
   else if (state.view === "semaine") renderSemaine($app);
   else if (state.view === "mois") renderMois($app);
   else renderAccueil($app);
@@ -100,6 +113,13 @@ ctx.render = render;
 function watch() {
   if (state.unsub) { state.unsub(); state.unsub = null; }
   if (state.unsubR) { state.unsubR(); state.unsubR = null; }
+  if (state.unsubV) { state.unsubV(); state.unsubV = null; }
+  state.unsubV = api.watchVie(state.profile.familyId, (v) => {
+    state.vie = v;
+    // On ne redessine pas pendant une saisie ou un chronomètre en cours d'écriture.
+    const ecrit = document.querySelector(".feuille") || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+    if (state.user && !ecrit && ["enfants", "enfant", "temps", "annee"].includes(state.view)) render();
+  });
   state.unsubR = api.watchRepas(state.profile.familyId, (r) => {
     state.repas = r;
     if (state.user && !document.querySelector(".feuille") && ["menu", "epicerie"].includes(state.view)) render();
@@ -117,10 +137,11 @@ setInterval(() => {
   const n = new Date(), d = iso(n), mn = n.getHours() * 60 + n.getMinutes();
   dayItems(state.blocs, d).forEach((x) => {
     const clef = x.b.id + d;
-    if (x.b.rappel && x.start != null && !x.done && mn >= x.start && mn <= x.start + 2 && !state.rappels[clef]) {
+    if (state.profile.q?.rappels !== false && x.b.rappel && x.start != null && !x.done && mn >= x.start && mn <= x.start + 2 && !state.rappels[clef]) {
       state.rappels[clef] = 1; toast(`C'est l'heure : ${x.b.title}`);
     }
   });
+  if (state.profile.q?.rappels !== false) rappelDodo(state.rappels);
 }, 20000);
 
 /* ---------- Démarrage ---------- */
@@ -128,7 +149,8 @@ async function entrer(user) {
   state.user = user;
   if (state.unsub) { state.unsub(); state.unsub = null; }
   if (state.unsubR) { state.unsubR(); state.unsubR = null; }
-  if (!user) { state.profile = null; state.family = null; state.blocs = []; return renderAuth(); }
+  if (state.unsubV) { state.unsubV(); state.unsubV = null; }
+  if (!user) { state.profile = null; state.family = null; state.blocs = []; state.vie = {}; return renderAuth(); }
   $app.innerHTML = `<main class="ecran"><p class="sous">Un instant…</p></main>`;
   try {
     // Après l'inscription, le profil peut mettre un moment à arriver.
@@ -138,7 +160,12 @@ async function entrer(user) {
     state.profile = p;
     state.family = await api.getFamily(p.familyId);
     state.view = "home"; state.date = iso();
+    state.vie = {};
     watch();
+    // Premier lancement : bienvenue, avis santé, questionnaire.
+    if (!(p.q && p.q.consent)) { state.view = "lancement"; state.lancePage = 0; }
+    // Le prénom est gardé dans la famille pour que le partenaire puisse voir « qui a fait quoi ».
+    if (!(state.family?.noms || {})[user.uid] && p.prenom) { api.setNom(p.familyId, user.uid, p.prenom).then(() => { state.family = { ...state.family, noms: { ...(state.family.noms || {}), [user.uid]: p.prenom } }; }).catch(() => {}); }
     render();
   } catch (e) {
     // On reste connecté : on propose seulement de réessayer.
