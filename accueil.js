@@ -3,6 +3,8 @@ import { ctx, esc, icone, openFeuille, barre, lierBarre, interrupteur, toast } f
 import { JOURS, MOIS, catOf, suggestCat, iso, addDays, parseISO, fmtH, hmIn, hmOut, cap, dow0,
   dayItems, proposals, weekGoals, disposer, hauteur, PX, DEB, FIN, isDoneOn, itemDoneOn, isMulti } from "./data.js";
 
+import { carteSouper, lierSouper } from "./menu.js";
+
 const aujourdhui = () => iso();
 const quandTxt = (d, t) => {
   const a = aujourdhui();
@@ -156,6 +158,7 @@ function avecAgenda($app) {
   $app.innerHTML = `
   <div class="page">
     ${entete()}
+    ${state.date === iso() ? carteSouper() : ""}
     ${carteProp}
     ${bandeau}
     <div class="defile" id="defile"><div class="jrn" style="height:${Math.round((FIN - DEB) * PX) + 24}px">${grille}${trajets}${blocs}${prop}${maintenant}${items.length ? "" : `<div class="vide-j hand">Journée libre</div>`}</div></div>
@@ -166,7 +169,7 @@ function avecAgenda($app) {
   </div>
   ${barre("home")}`;
   const root = $app;
-  lierEntete(root); lierBarre(root);
+  lierEntete(root); lierBarre(root); lierSouper(root);
   if (p) { root.querySelector("#acc").onclick = () => accepter(p); root.querySelector("#tard").onclick = () => plusTard(p); }
   const sc = root.querySelector("#defile");
   const page = root.querySelector(".page");
@@ -283,6 +286,7 @@ function sansAgenda($app) {
   $app.innerHTML = `
   <div class="page">
     ${entete()}
+    ${state.date === iso() ? carteSouper() : ""}
     <div class="etiq sem">DANS TON CALENDRIER</div>${cal}
     <div class="etiq sem">À FAIRE</div>
     ${lignes || `<p class="note-pet">Rien à faire ce jour-là. Touche le « + » pour ajouter quelque chose.</p>`}
@@ -293,7 +297,7 @@ function sansAgenda($app) {
     <div style="height:84px"></div>
   </div>
   ${barre("home")}`;
-  lierEntete($app); lierBarre($app);
+  lierEntete($app); lierBarre($app); lierSouper($app);
   const page = $app.querySelector(".page"); if (state.scrollTop != null) page.scrollTop = state.scrollTop;
   $app.querySelector("#agenda").onclick = () => { state.view = "semaine"; ctx.render(); };
   $app.querySelectorAll(".ligne-cal").forEach((b) => b.onclick = () => ouvrirBloc(b.dataset.bloc));
@@ -383,15 +387,19 @@ export function openMenu() {
     <h2 class="hand">Menu</h2>
     ${interrupteur("aide", avec, "Aide d'agenda", avec ? "Ta journée en blocs, avec les blocs à glisser." : "Une simple liste de ce qu'il y a à faire.")}
     <div class="menu">
+      <button id="vmenu">Menu de la semaine</button>
+      <button id="vepi">Liste d'épicerie</button>
       <button id="nomfam">Nom de la famille</button>
       <button id="sortir">Me déconnecter</button>
     </div>
-    <p class="mention">Bientôt ici : le menu de la semaine, l'épicerie, les enfants et le reste.${ctx.demo ? " (Mode démonstration)" : ""}</p>`, (f) => {
+    <p class="mention">Bientôt ici : les enfants et le reste.${ctx.demo ? " (Mode démonstration)" : ""}</p>`, (f) => {
     f.querySelector("#aide").onclick = async () => {
       state.profile = { ...state.profile, aide: !avec };
       await api.updateProfile(state.user.uid, { aide: !avec });
       f.remove(); ctx.render();
     };
+    f.querySelector("#vmenu").onclick = () => { f.remove(); state.menuWk = null; state.menuDay = null; state.view = "menu"; ctx.render(); };
+    f.querySelector("#vepi").onclick = () => { f.remove(); state.view = "epicerie"; ctx.render(); };
     f.querySelector("#sortir").onclick = async () => { f.remove(); await api.signOut(); };
     f.querySelector("#nomfam").onclick = () => {
       f.remove();

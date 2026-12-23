@@ -131,6 +131,14 @@ export const api = {
   },
   async updateBloc(fid, id, patch) { await updateDoc(doc(db, "families", fid, "blocs", id), clean(patch)); },
   async removeBloc(fid, id) { await deleteDoc(doc(db, "families", fid, "blocs", id)); },
+  // Menu et épicerie : un document par semaine (« 2026-12-21 ») et un pour la configuration (« config »). Le contenu est gardé en un seul texte JSON.
+  watchRepas(fid, cb) {
+    return onSnapshot(collection(db, "families", fid, "repas"), (snap) => {
+      const o = {}; snap.docs.forEach((d) => { try { o[d.id] = JSON.parse(d.data().j || "{}"); } catch (e) { o[d.id] = {}; } });
+      cb(o);
+    });
+  },
+  async setRepas(fid, id, obj) { await setDoc(doc(db, "families", fid, "repas", id), { j: JSON.stringify(obj), maj: serverTimestamp() }); },
   async updateProfile(uid, patch) { await updateDoc(doc(db, "users", uid), clean(patch)); },
   async setDone(fid, id, done) { await updateDoc(doc(db, "families", fid, "tasks", id), { done }); },
   async removeTask(fid, id) { await deleteDoc(doc(db, "families", fid, "tasks", id)); }

@@ -4,13 +4,15 @@ import { iso, dayItems } from "./data.js";
 import { renderAccueil } from "./accueil.js";
 import { renderBloc } from "./bloc.js";
 import { renderSemaine, renderMois } from "./agenda.js";
+import { renderMenu, renderEpicerie } from "./menu.js";
+import { renderRecette, quitterRecette } from "./recette.js";
 
 const demo = new URLSearchParams(location.search).has("demo");
 const { api, normalizeCode } = await (demo ? import("./fb-demo.js") : import("./fb.js"));
 const $app = document.getElementById("app");
 const state = {
   user: null, profile: null, family: null, mode: "connexion", erreur: "", info: "",
-  blocs: [], unsub: null, porteVue: false,
+  blocs: [], unsub: null, unsubR: null, repas: {}, recette: null, menuWk: null, menuDay: null, porteVue: false,
   date: iso(), view: "home", scrollTop: null, edit: null,
   semOff: 0, semSel: null, moisY: null, moisM: null, moisSel: null, rappels: {}
 };
@@ -84,7 +86,11 @@ function renderAuth() {
 /* ---------- Affichage ---------- */
 function render() {
   if (!state.user || !state.profile) return;
+  if (state.view !== "recette") quitterRecette();
   if (state.view === "bloc") renderBloc($app);
+  else if (state.view === "menu") renderMenu($app);
+  else if (state.view === "epicerie") renderEpicerie($app);
+  else if (state.view === "recette") renderRecette($app);
   else if (state.view === "semaine") renderSemaine($app);
   else if (state.view === "mois") renderMois($app);
   else renderAccueil($app);
@@ -93,6 +99,11 @@ ctx.render = render;
 
 function watch() {
   if (state.unsub) { state.unsub(); state.unsub = null; }
+  if (state.unsubR) { state.unsubR(); state.unsubR = null; }
+  state.unsubR = api.watchRepas(state.profile.familyId, (r) => {
+    state.repas = r;
+    if (state.user && !document.querySelector(".feuille") && ["menu", "epicerie"].includes(state.view)) render();
+  });
   state.unsub = api.watchBlocs(state.profile.familyId, (b) => {
     state.blocs = b;
     // On ne redessine pas pendant qu'une feuille est ouverte ou qu'on glisse un bloc.
@@ -116,6 +127,7 @@ setInterval(() => {
 async function entrer(user) {
   state.user = user;
   if (state.unsub) { state.unsub(); state.unsub = null; }
+  if (state.unsubR) { state.unsubR(); state.unsubR = null; }
   if (!user) { state.profile = null; state.family = null; state.blocs = []; return renderAuth(); }
   $app.innerHTML = `<main class="ecran"><p class="sous">Un instant…</p></main>`;
   try {
