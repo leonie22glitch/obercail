@@ -72,7 +72,7 @@ export async function appliquerMaison() {
 export function renderLancement($app) {
   const { state } = ctx; const p = state.lancePage || 0;
   const pages = [
-    () => `<div class="accueil-l">${bonhomme("petit", "bravo", 150)}<h1 class="hand titre">Bienvenue, ${esc(state.profile.prenom || "")} !</h1>
+    () => `<div class="accueil-l">${bonhomme("petit", "bravo", 210)}<h1 class="hand titre">Bienvenue, ${esc(state.profile.prenom || "")} !</h1>
       <p class="sous">Obercail t'aide à organiser la journée, les repas, la maison et les enfants, au même endroit. C'est gratuit et c'est privé.</p><button class="bouton" id="sv">Commencer</button></div>`,
     () => `<div class="ecran-l"><h1 class="hand titre">Avant de commencer</h1>
       <div class="blanc-liste texte-l"><p><b>Santé et alimentation.</b> Obercail est un outil d'organisation. Il ne donne aucun avis médical et ne remplace ni ton médecin, ni une nutritionniste, ni les conseils de ton professionnel de la santé. Pour les enfants et les bébés, vérifie toujours avec lui. Les recettes montrent leurs allergènes courants, mais tu dois lire l'étiquette des produits.</p>

@@ -314,3 +314,8 @@ input[type=range]{width:100%;accent-color:#B5654A;height:36px}
 @keyframes saute{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 @media (prefers-reduced-motion:reduce){.dodo .grand-em,.dodo .bravo{animation:none}}
 .q-lig .fl,.carte-enf .fl{background:none;box-shadow:none;width:auto;min-width:0;min-height:0;padding:0}
+.bonhomme{display:block;margin:0 auto;max-width:100%;height:auto}.entete .bonhomme{margin:0}.carte-enf .bonhomme{flex:none;margin:0}.dodo .grand-em{font-size:0;line-height:0}
+
+.ep-it{display:flex;align-items:center}.ep-it .it-b{flex:1}
+.ep-it .ch{font-size:12px;color:#8a5a44;text-decoration:underline;padding:8px 10px;white-space:nowrap}
+.cp-l{display:flex;align-items:center;gap:10px;margin:10px 0}

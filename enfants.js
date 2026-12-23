@@ -3,19 +3,25 @@ import { ctx, esc, openFeuille, toast, barre, lierBarre, interrupteur } from "./
 import { iso, parseISO, addDays, weekStart, fmtH, hmIn, hmOut, JOURS, JOURS_C, MOIS } from "./data.js";
 import { uid, vie, sauver, moi, nomDe, partenaire, enfants, enfantPar, majEnfant, ageMois, ageTexte, groupe, version, evJour, ajouterEv, retirerEv, tousEv, hm, enCours, durTxt, blocCle, cleSuivi } from "./vie.js";
 import { ajouterPhoto, photosDe, retirerPhoto, toutesDe } from "./photos.js";
+import { dessin } from "./dessins.js";
 
 let tic = null;
 const arret = () => { if (tic) { clearInterval(tic); tic = null; } };
 
-/* ---------- Le petit bonhomme (dessin provisoire : tes vrais dessins le remplaceront) ---------- */
-export function bonhomme(v = "petit", humeur = "content", t = 110) {
-  const bouche = humeur === "bravo" ? `<path d="M40 49q10 12 20 0z" fill="#8F4A33"/>` : `<path d="M41 50q9 8 18 0" fill="none" stroke="#8F4A33" stroke-width="3" stroke-linecap="round"/>`;
-  const chapeau = v === "bebe" ? `<path d="M30 30q20-26 40 0z" fill="#F3D3CF"/><circle cx="50" cy="12" r="4" fill="#F3D3CF"/>` : v === "grand" ? `<path d="M28 32q22-22 44 0q-22-6-44 0z" fill="#7FB06E"/>` : `<path d="M32 30q18-18 36 0z" fill="#E3C86A"/>`;
-  const corps = v === "bebe" ? `<ellipse cx="50" cy="86" rx="19" ry="17" fill="#F6E4DB"/>` : `<rect x="32" y="66" width="36" height="${v === "grand" ? 44 : 36}" rx="16" fill="${v === "grand" ? "#D3E3EE" : "#F6E4DB"}"/>`;
-  return `<svg class="bonhomme" width="${t}" height="${t * 1.2}" viewBox="0 0 100 120" role="img" aria-label="Petit bonhomme"><g stroke="#2E2A26" stroke-width="2.5">
-    ${corps}<path d="M33 76l-14-10M67 76l14-10" stroke-linecap="round" fill="none"/>
-    <circle cx="50" cy="40" r="23" fill="#FFF3E6"/>${chapeau}<circle cx="41" cy="38" r="2.6" fill="#2E2A26" stroke="none"/><circle cx="59" cy="38" r="2.6" fill="#2E2A26" stroke="none"/>${bouche}</g></svg>`;
+/* ---------- Le petit bonhomme : les dessins de Léonie (0 à 2 ans, 2 à 7 ans, 7 ans et plus) ---------- */
+export function bonhomme(v = "petit", humeur = "content", t = 110, pose) {
+  const p = pose || (humeur === "bravo" ? "bravo" : "debout");
+  return dessin(`${v}_${p}`, t, "Petit bonhomme");
 }
+// Quel dessin pour quelle étape du dodo, selon l'âge de l'enfant.
+const DODO_DESSIN = {
+  pyjama: { bebe: "bebe_gigoteuse", petit: "petit_pyjama", grand: "grand_pyjama" },
+  dents: { bebe: "bebe_dent", petit: "petit_dents", grand: "grand_dents" },
+  histoire: { bebe: "bebe_biberon", petit: "petit_histoire", grand: "grand_lit" },
+  nuit: { bebe: "bebe_endormi", petit: "petit_veilleuse", grand: "grand_endormi" }
+};
+const cleEtape = (x) => { const t = String(x.k || x.txt || "").toLowerCase(); return /pyjama/.test(t) ? "pyjama" : /dent/.test(t) ? "dents" : /histoire|lire|livre/.test(t) ? "histoire" : /nuit|câlin|calin|dodo/.test(t) ? "nuit" : null; };
+export const dessinEtape = (x, v, bravo) => { const c = cleEtape(x); return bravo ? `${v}_bravo` : (c && DODO_DESSIN[c][v]) || `${v}_debout`; };
 
 /* ---------- Liste des enfants ---------- */
 export function renderEnfants($app) {
@@ -321,14 +327,14 @@ export function renderDodo($app) {
   if (!e) { state.view = "enfants"; return ctx.render(); }
   const R = routine(e), v = version(ageMois(e.naiss)), n = R.etapes.length;
   if (S.fini) {
-    $app.innerHTML = `<div class="dodo nuit"><div class="etoiles">${"⭐".repeat(n)}</div>${bonhomme(v, "bravo", 150)}<h1 class="hand">Bonne nuit, ${esc(e.prenom)} !</h1><p>Tu as fait ${n} étapes. Dors bien. 🌙</p><button class="gros" id="fin">Terminer</button></div>`;
+    $app.innerHTML = `<div class="dodo nuit"><div class="etoiles">${"⭐".repeat(n)}</div>${dessin(`${v}_endormi`, 230, "Bonne nuit")}<h1 class="hand">Bonne nuit, ${esc(e.prenom)} !</h1><p>Tu as fait ${n} étapes. Dors bien. 🌙</p><button class="gros" id="fin">Terminer</button></div>`;
     $app.querySelector("#fin").onclick = () => { state.view = "enfant"; state.enfTab = "dodo"; state.dodo = null; ctx.render(); };
     return;
   }
   const x = R.etapes[S.i];
   $app.innerHTML = `<div class="dodo"><div class="etoiles" aria-label="Étoiles gagnées">${"⭐".repeat(S.i)}${"☆".repeat(n - S.i)}</div>
-    ${S.mot ? `<div class="bravo hand">${esc(S.mot)}</div>` : ""}${bonhomme(v, S.mot ? "bravo" : "content", 130)}
-    <div class="grand-em">${x.em || "⭐"}</div><h1 class="hand">${esc(x.txt)}</h1>
+    ${S.mot ? `<div class="bravo hand">${esc(S.mot)}</div>` : ""}
+    <div class="grand-em">${dessin(dessinEtape(x, v, !!S.mot), 240, x.txt)}</div><h1 class="hand">${esc(x.txt)}</h1>
     <button class="gros" id="fait">C'est fait !</button><button class="lien" id="sortir">Arrêter</button></div>`;
   $app.querySelector("#sortir").onclick = () => { state.view = "enfant"; state.enfTab = "dodo"; state.dodo = null; ctx.render(); };
   $app.querySelector("#fait").onclick = () => {

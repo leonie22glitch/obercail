@@ -166,7 +166,7 @@ export function renderEpicerie($app) {
     const ouvert = !fermes.has(n); const nb = L.filter((i) => coches[i.k]).length;
     const bg = COULEURS[n] || "#F3ECE2";
     return `<div class="ray"><button class="rh" style="background:${bg}" data-r="${esc(n)}"><span>${esc(n)}</span><span class="n">${nb}/${L.length}</span><span>${ouvert ? "▾" : "▸"}</span></button>
-      ${ouvert ? L.map((i) => `<div class="ep-it ${coches[i.k] ? "done" : ""}"><button class="it-b" data-k="${esc(i.k)}" role="checkbox" aria-checked="${!!coches[i.k]}" aria-label="${esc(i.nom)}"><span class="bx ${coches[i.k] ? "on" : ""}">${coches[i.k] ? "✓" : ""}</span><b>${esc(i.nom)}</b><small>${esc(i.qte)}</small></button>${i.extra ? `<button class="x" data-x="${i.extra}" aria-label="Retirer ${esc(i.nom)}">✕</button>` : ""}</div>${i.sous && !coches[i.k] ? `<p class="it-s">${esc(i.sous)} · ${i.estime ? "≈ " : ""}${frais(i.prix)} $</p>` : ""}`).join("") : ""}</div>`;
+      ${ouvert ? L.map((i) => `<div class="ep-it ${coches[i.k] ? "done" : ""}"><button class="it-b" data-k="${esc(i.k)}" role="checkbox" aria-checked="${!!coches[i.k]}" aria-label="${esc(i.nom)}"><span class="bx ${coches[i.k] ? "on" : ""}">${coches[i.k] ? "✓" : ""}</span><b>${esc(i.nom)}</b><small>${esc(i.qte)}</small></button><a class="ch" target="_blank" rel="noopener" href="https://www.walmart.ca/search?q=${encodeURIComponent(i.nom)}" aria-label="Chercher ${esc(i.nom)} sur Walmart">Chercher</a>${i.extra ? `<button class="x" data-x="${i.extra}" aria-label="Retirer ${esc(i.nom)}">✕</button>` : ""}</div>${i.sous && !coches[i.k] ? `<p class="it-s">${esc(i.sous)} · ${i.estime ? "≈ " : ""}${frais(i.prix)} $</p>` : ""}`).join("") : ""}</div>`;
   }).join("");
   const budget = plan.budgetSem;
   $app.innerHTML = `
@@ -176,12 +176,20 @@ export function renderEpicerie($app) {
       <div class="pbar"><div style="width:${Math.min(100, Math.round(100 * plan.total / budget))}%;background:#B5654A"></div></div>
       <p class="rs">Compte les aliments seulement. Les produits d'entretien et la SAQ n'y sont pas.</p></div>
     <form class="ajout-e" id="aj"><input name="n" placeholder="Ajouter quelque chose à la liste" maxlength="60" aria-label="Ajouter à la liste"><select name="r" aria-label="Rayon">${["Fruits et légumes", "Viandes", "Produits laitiers", "Boulangerie", "Surgelés", "Épicerie sèche et conserves", "Entretien (hors budget)", "SAQ (hors budget)"].map((n) => `<option>${n}</option>`).join("")}</select><button class="bt plein" type="submit">Ajouter</button></form>
+    <div class="cp-l"><button class="bt" id="cp" type="button">Copier la liste</button><span class="rs" id="cp-m"></span></div>
     <div class="rays">${sections}</div>
     <p class="rs pied">Ce que tu as marqué « épicerie » dans l'agenda apparaît sous « Ajouts ». « Vous avez peut-être déjà » : le garde-manger des recettes, à vérifier avant d'acheter. Les formats sont les moins chers de Maxi pour la quantité.</p>
     <div style="height:30px"></div>
   </div>`;
   const q = (s) => $app.querySelector(s);
   q("#ret").onclick = () => { state.view = "menu"; ctx.render(); };
+  q("#cp").onclick = async () => {
+    const ordreC = ordre.filter((n) => groupes[n] && n !== "Vous avez peut-être déjà");
+    const txt = ordreC.map((n) => { const L = groupes[n].filter((i) => !coches[i.k]); return L.length ? n.toUpperCase() + "\n" + L.map((i) => "- " + i.nom + (i.qte && i.qte !== "à confirmer" ? " (" + i.qte + ")" : "")).join("\n") : ""; }).filter(Boolean).join("\n\n");
+    const m = q("#cp-m");
+    try { await navigator.clipboard.writeText(txt); m.textContent = "Liste copiée. Colle-la où tu veux."; }
+    catch (e) { const t = document.createElement("textarea"); t.value = txt; t.style.cssText = "width:100%;height:160px"; q(".cp-l").after(t); t.select(); m.textContent = "Copie ce texte à la main."; }
+  };
   $app.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => { const n = b.dataset.r; fermes.has(n) ? fermes.delete(n) : fermes.add(n); ctx.render(); });
   $app.querySelectorAll("[data-k]").forEach((b) => b.onclick = async () => {
     const k = b.dataset.k; const c = { ...coches }; if (c[k]) delete c[k]; else c[k] = 1;
